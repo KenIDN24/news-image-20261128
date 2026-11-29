@@ -200,33 +200,146 @@ const PANELS: { icon: string; lines: string[] }[] = [
   { icon: "jet", lines: ["MYANMAR JETS HIT", "WEDDING AND SCHOOL", "DOZENS KILLED"] },
 ];
 
-const INDEX_LEFT = [
-  "TAIWAN VOTES: KMT HOLDS TAIPEI",
-  "GAZA CLINIC STRIKE KILLS 2 MSF STAFF",
-  "NETANYAHU OFFERS EISENKOT FIRST TURN",
-  "ALBANIA PROTEST TURNS VIOLENT",
-  "OPENAI COUNTER-SUES APPLE",
-  "GOOGLE HALTS BELGIAN DATA CENTRE",
-  "MACY'S PARADE BACK FOR 100TH YEAR",
-  "FALKLANDS OIL DRILLING BID REJECTED",
-  "COSTA RICA BARS UN RAPPORTEUR",
-  "DUTERTE MURDER TRIAL TO REOPEN",
-  "UK BENEFITS DEPT HIT BY CYBERATTACK",
-  "LOS ANGELES QUAKE: 5.0 OFF COAST",
+const CHIPS: { label: string; icon: string }[] = [
+  { label: "KMT WINS", icon: "vote" },
+  { label: "MSF STRIKE", icon: "burst" },
+  { label: "BIBI OFFERS", icon: "flag" },
+  { label: "ALBANIA RIOT", icon: "burst" },
+  { label: "OPENAI SUES", icon: "chip" },
+  { label: "GOOGLE HALTS", icon: "bolt" },
+  { label: "MACY'S 100TH", icon: "star" },
+  { label: "FALKLANDS OIL", icon: "drop" },
+  { label: "COSTA RICA BAN", icon: "flag" },
+  { label: "DUTERTE TRIAL", icon: "columns" },
+  { label: "DWP HACKED", icon: "bolt" },
+  { label: "LA QUAKE 5.0", icon: "crack" },
+  { label: "HONDURAS CRASH", icon: "car" },
+  { label: "IRAN STARLINK", icon: "sat" },
+  { label: "PERU CRASH", icon: "heli" },
+  { label: "TWO PLANES CLIP", icon: "plane" },
+  { label: "TURKEY AXES TV", icon: "tv" },
+  { label: "REED DIES, 38", icon: "cross" },
+  { label: "MIKE LOVE DIES", icon: "note" },
+  { label: "USAF HACKED", icon: "bolt" },
+  { label: "STORM CLEANUP", icon: "cloud" },
+  { label: "F1 QATAR GP", icon: "flag" },
+  { label: "CLEMSON WINS", icon: "ball" },
 ];
-const INDEX_RIGHT = [
-  "HONDURAS BUS CRASH KILLS 9",
-  "IRAN USED STARLINK IN US ATTACKS",
-  "PERU HELICOPTER CRASH KILLS 8",
-  "TWO AMERICAN PLANES CLIP WINGS",
-  "TURKEY 'DESTROYED' OPPOSITION TV",
-  "WRESTLER BRONSON REED DIES AT 38",
-  "BEACH BOYS' MIKE LOVE DIES AT 85",
-  "US AIR FORCE CLOUD PLATFORM HACKED",
-  "EAST COAST CLEANS UP AFTER STORM",
-  "QATAR GRAND PRIX: F1 IN THE DESERT",
-  "CLEMSON BEATS SOUTH CAROLINA 21-17",
-];
+
+// Small pictogram (~26px box) drawn at (cx, cy) for one chip tile.
+function drawChipIcon(c: Canvas, kind: string, cx: number, cy: number): void {
+  switch (kind) {
+    case "vote": // ballot box + check
+      c.fillRect(cx - 9, cy - 12, 18, 10, WHITE);
+      c.rect(cx - 9, cy - 12, 18, 10, INK, 2);
+      c.fillRect(cx - 12, cy - 1, 24, 13, INK);
+      c.line(cx - 9, cy + 5, cx - 4, cy + 10, WHITE, 2);
+      c.line(cx - 4, cy + 10, cx + 9, cy + 1, WHITE, 2);
+      break;
+    case "burst": // explosion star
+      for (let k = 0; k < 8; k++) {
+        const a = (k * Math.PI) / 4;
+        c.line(cx, cy, cx + Math.round(Math.cos(a) * 12), cy + Math.round(Math.sin(a) * 12), RED, 2);
+      }
+      c.disc(cx, cy, 4, INK);
+      break;
+    case "flag":
+      c.line(cx - 6, cy - 12, cx - 6, cy + 12, INK, 2);
+      c.fillRect(cx - 6, cy - 12, 15, 9, RED);
+      break;
+    case "chip": // microchip
+      c.fillRect(cx - 7, cy - 7, 14, 14, INK);
+      c.fillRect(cx - 3, cy - 3, 6, 6, WHITE);
+      for (const [px, py] of [[-11, -4], [-11, 4], [9, -4], [9, 4], [-4, -11], [4, -11], [-4, 9], [4, 9]] as const)
+        c.fillRect(cx + px, cy + py, 3, 3, INK);
+      break;
+    case "bolt":
+      c.line(cx + 3, cy - 12, cx - 6, cy + 1, RED, 3);
+      c.line(cx - 6, cy + 1, cx + 1, cy + 1, RED, 3);
+      c.line(cx + 1, cy + 1, cx - 3, cy + 12, RED, 3);
+      break;
+    case "star": // four-point star
+      c.line(cx, cy - 12, cx, cy + 12, RED, 3);
+      c.line(cx - 12, cy, cx + 12, cy, RED, 3);
+      c.line(cx - 8, cy - 8, cx + 8, cy + 8, RED, 2);
+      c.line(cx - 8, cy + 8, cx + 8, cy - 8, RED, 2);
+      c.disc(cx, cy, 3, INK);
+      break;
+    case "drop":
+      c.disc(cx, cy + 3, 8, NAVY);
+      c.line(cx - 7, cy + 1, cx, cy - 11, NAVY, 3);
+      c.line(cx + 7, cy + 1, cx, cy - 11, NAVY, 3);
+      break;
+    case "columns": // courthouse
+      c.fillRect(cx - 12, cy - 10, 24, 3, INK);
+      c.fillRect(cx - 10, cy - 6, 3, 13, INK);
+      c.fillRect(cx - 2, cy - 6, 3, 13, INK);
+      c.fillRect(cx + 7, cy - 6, 3, 13, INK);
+      c.fillRect(cx - 12, cy + 8, 24, 3, INK);
+      break;
+    case "crack": // quake fissure
+      c.line(cx - 11, cy - 11, cx - 4, cy - 2, INK, 3);
+      c.line(cx - 4, cy - 2, cx - 9, cy + 5, INK, 3);
+      c.line(cx - 9, cy + 5, cx + 1, cy + 11, INK, 3);
+      c.line(cx + 2, cy - 11, cx + 8, cy - 3, INK, 3);
+      c.line(cx + 8, cy - 3, cx + 4, cy + 6, INK, 3);
+      break;
+    case "car":
+      c.fillRect(cx - 11, cy - 5, 22, 7, INK);
+      c.fillRect(cx - 7, cy - 10, 12, 5, INK);
+      c.disc(cx - 6, cy + 5, 3, INK);
+      c.disc(cx + 6, cy + 5, 3, INK);
+      break;
+    case "sat":
+      c.disc(cx, cy, 5, INK);
+      c.line(cx - 11, cy - 8, cx + 11, cy + 8, INK, 2);
+      c.fillRect(cx + 6, cy - 11, 7, 5, RED);
+      break;
+    case "heli":
+      c.fillRect(cx - 8, cy - 3, 14, 7, INK);
+      c.line(cx - 11, cy - 8, cx + 11, cy - 8, INK, 2);
+      c.line(cx + 6, cy, cx + 12, cy - 4, INK, 2);
+      c.disc(cx - 4, cy + 6, 2, INK);
+      c.disc(cx + 4, cy + 6, 2, INK);
+      break;
+    case "plane":
+      c.line(cx - 12, cy + 2, cx + 12, cy - 2, INK, 3);
+      c.line(cx - 2, cy, cx - 6, cy - 9, INK, 2);
+      c.line(cx + 2, cy - 1, cx + 6, cy + 7, INK, 2);
+      c.line(cx + 9, cy - 2, cx + 12, cy - 7, INK, 2);
+      break;
+    case "tv":
+      c.fillRect(cx - 11, cy - 7, 22, 14, INK);
+      c.fillRect(cx - 8, cy - 4, 16, 8, WHITE);
+      c.line(cx - 4, cy - 7, cx - 8, cy - 12, INK, 2);
+      c.line(cx + 2, cy - 7, cx + 7, cy - 12, INK, 2);
+      break;
+    case "cross": // obit marker
+      c.fillRect(cx - 2, cy - 11, 4, 22, INK);
+      c.fillRect(cx - 9, cy - 5, 18, 4, INK);
+      break;
+    case "note":
+      c.disc(cx - 6, cy + 7, 4, INK);
+      c.disc(cx + 6, cy + 4, 4, INK);
+      c.line(cx - 2, cy + 7, cx - 2, cy - 10, INK, 2);
+      c.line(cx + 10, cy + 4, cx + 10, cy - 10, INK, 2);
+      c.line(cx - 2, cy - 10, cx + 10, cy - 10, INK, 2);
+      break;
+    case "cloud":
+      c.disc(cx - 6, cy + 1, 6, NAVY);
+      c.disc(cx + 2, cy - 3, 7, NAVY);
+      c.disc(cx + 7, cy + 2, 5, NAVY);
+      c.fillRect(cx - 11, cy + 1, 22, 7, NAVY);
+      break;
+    case "ball":
+      c.disc(cx, cy, 10, INK);
+      c.disc(cx, cy, 7, WHITE);
+      c.fillRect(cx - 1, cy - 8, 2, 16, INK);
+      break;
+    default:
+      c.disc(cx, cy, 5, INK);
+  }
+}
 
 function drawDrone(c: Canvas, cx: number, cy: number): void {
   c.fillRect(cx - 30, cy - 8, 60, 16, INK);
@@ -324,31 +437,43 @@ function drawPage(): Canvas {
   const brief = c.wrap(LEAD_BRIEF.toUpperCase(), 2, 560);
   brief.forEach((ln, i) => c.text(ln, 24, 228 + i * 22, 2, INK));
   c.text("REUTERS - 28 NOVEMBER 2026", 24, 228 + brief.length * 22 + 14, 2, RED);
-  drawLeadArt(c, 608, 122, 392, 308);
+  drawLeadArt(c, 608, 122, 392, 240);
   // Four picture-led panels.
   PANELS.forEach((p, i) => {
-    const px = 24 + i * 248, py = 446;
-    c.fillRect(px, py, 232, 202, i % 2 === 0 ? TINT_A : TINT_B);
-    c.rect(px, py, 232, 202, INK, 2);
+    const px = 24 + i * 248, py = 380;
+    c.fillRect(px, py, 232, 180, i % 2 === 0 ? TINT_A : TINT_B);
+    c.rect(px, py, 232, 180, INK, 2);
     const cx = px + 116;
     if (p.icon === "drone") drawDrone(c, cx, py + 58);
     if (p.icon === "ballot") drawBallot(c, cx, py + 58);
     if (p.icon === "school") drawSchool(c, cx, py + 58);
     if (p.icon === "jet") drawJet(c, cx, py + 58);
-    p.lines.forEach((ln, j) => c.textCenter(ln, cx, py + 116 + j * 24, 2, INK));
+    p.lines.forEach((ln, j) => c.textCenter(ln, cx, py + 114 + j * 22, 2, INK));
   });
-  // Index of the rest of the day.
-  c.text("THE REST OF THE DAY", 24, 668, 2, INK);
-  c.fillRect(24, 694, 976, 2, INK);
-  const drawIndex = (items: string[], x: number): void => {
-    items.forEach((ln, i) => {
-      const y = 706 + i * 23;
-      c.fillRect(x, y + 5, 6, 6, RED);
-      c.text(ln, x + 14, y, 2, INK);
-    });
-  };
-  drawIndex(INDEX_LEFT, 24);
-  drawIndex(INDEX_RIGHT, 530);
+  // Chip grid: the rest of the day as tiles, one verified story per tile.
+  // Pictogram + 2-4 word label at scale 3 (24px glyphs) so the band stays
+  // legible at ~300px thumbnail; no sentences, no body copy.
+  c.text("THE REST OF THE DAY", 24, 574, 2, INK);
+  c.fillRect(24, 600, 976, 2, INK);
+  const TILE_W = 317, TILE_H = 40, GAP_X = 12, GAP_Y = 6, COLS = 3;
+  const GRID_Y = 610;
+  CHIPS.forEach((chip, i) => {
+    const row = Math.floor(i / COLS);
+    const col = i % COLS;
+    const rowCount = Math.min(COLS, CHIPS.length - row * COLS);
+    // Integer x0: float coords silently write nowhere in the Uint8Array
+    // buffer, which erased the whole centred last row.
+    const x0 = 24 + col * (TILE_W + GAP_X) + Math.floor(((COLS - rowCount) * (TILE_W + GAP_X)) / 2);
+    const y0 = GRID_Y + row * (TILE_H + GAP_Y);
+    c.fillRect(x0, y0, TILE_W, TILE_H, (row + col) % 2 === 0 ? TINT_A : TINT_B);
+    c.rect(x0, y0, TILE_W, TILE_H, INK, 2);
+    drawChipIcon(c, chip.icon, x0 + 20, y0 + 20);
+    // Legibility guard: label must fit the tile at scale 3, never overflow.
+    if (c.textWidth(chip.label, 3) > TILE_W - 48) {
+      throw new Error(`chip label too wide: ${chip.label}`);
+    }
+    c.text(chip.label, x0 + 42, y0 + 8, 3, INK);
+  });
   // Footer.
   c.fillRect(24, 984, 976, 2, INK);
   c.textCenter(
