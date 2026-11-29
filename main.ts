@@ -1,0 +1,366 @@
+// "The Daily World" — Saturday 28 November 2026.
+// Pure-Node stdlib renderer: draws the whole front page with an in-file
+// 6x8 bitmap font and a tiny PNG encoder (node:zlib). No network, no
+// randomness, no clock: two runs write byte-identical output.
+import { deflateSync } from "node:zlib";
+import { mkdirSync, writeFileSync } from "node:fs";
+
+// ---- 6x8 bitmap font: A-Z, 0-9, space and punctuation. One glyph = 8 rows
+// of 6 cells, '#' = ink. Drawn fresh for this entry (all-caps newspaper).
+const FONT: Record<string, string[]> = {
+  A: ["  ##  ", " #  # ", "#    #", "#    #", "######", "#    #", "#    #", "#    #"],
+  B: ["##### ", "#    #", "#    #", "##### ", "#    #", "#    #", "#    #", "##### "],
+  C: [" #### ", "#    #", "#     ", "#     ", "#     ", "#     ", "#    #", " #### "],
+  D: ["####  ", "#   # ", "#    #", "#    #", "#    #", "#    #", "#   # ", "####  "],
+  E: ["######", "#     ", "#     ", "##### ", "#     ", "#     ", "#     ", "######"],
+  F: ["######", "#     ", "#     ", "##### ", "#     ", "#     ", "#     ", "#     "],
+  G: [" #### ", "#    #", "#     ", "#  ###", "#    #", "#    #", "#    #", " ### #"],
+  H: ["#    #", "#    #", "#    #", "######", "#    #", "#    #", "#    #", "#    #"],
+  I: ["  ##  ", "  ##  ", "  ##  ", "  ##  ", "  ##  ", "  ##  ", "  ##  ", "  ##  "],
+  J: ["  ####", "    # ", "    # ", "    # ", "    # ", "    # ", "#   # ", " ###  "],
+  K: ["#    #", "#   # ", "#  #  ", "###   ", "#  #  ", "#   # ", "#    #", "#    #"],
+  L: ["#     ", "#     ", "#     ", "#     ", "#     ", "#     ", "#     ", "######"],
+  M: ["#    #", "##  ##", "# ## #", "# ## #", "#    #", "#    #", "#    #", "#    #"],
+  N: ["#    #", "##   #", "# #  #", "#  # #", "#   ##", "#    #", "#    #", "#    #"],
+  O: [" #### ", "#    #", "#    #", "#    #", "#    #", "#    #", "#    #", " #### "],
+  P: ["##### ", "#    #", "#    #", "##### ", "#     ", "#     ", "#     ", "#     "],
+  Q: [" #### ", "#    #", "#    #", "#    #", "#  # #", "#   # ", " ## # ", "    # "],
+  R: ["##### ", "#    #", "#    #", "##### ", "#  #  ", "#   # ", "#    #", "#    #"],
+  S: [" #### ", "#    #", "#     ", " ###  ", "    # ", "#    #", "#    #", " #### "],
+  T: ["######", "  ##  ", "  ##  ", "  ##  ", "  ##  ", "  ##  ", "  ##  ", "  ##  "],
+  U: ["#    #", "#    #", "#    #", "#    #", "#    #", "#    #", "#    #", " #### "],
+  V: ["#    #", "#    #", "#    #", "#    #", "#    #", " #  # ", " #  # ", "  ##  "],
+  W: ["#    #", "#    #", "#    #", "#    #", "# # ##", "# # ##", "##  ##", "#    #"],
+  X: ["#    #", "#    #", " #  # ", "  ##  ", "  ##  ", " #  # ", "#    #", "#    #"],
+  Y: ["#    #", "#    #", " #  # ", "  ##  ", "  ##  ", "  ##  ", "  ##  ", "  ##  "],
+  Z: ["######", "    # ", "   #  ", "  #   ", " #    ", "#     ", "#     ", "######"],
+  "0": [" #### ", "#    #", "#   ##", "#  # #", "# #  #", "##   #", "#    #", " #### "],
+  "1": ["  ##  ", " ###  ", "  ##  ", "  ##  ", "  ##  ", "  ##  ", "  ##  ", "######"],
+  "2": [" #### ", "#    #", "    # ", "   #  ", "  #   ", " #    ", "#     ", "######"],
+  "3": ["##### ", "    # ", "    # ", " #### ", "    # ", "    # ", "#    #", " #### "],
+  "4": ["   #  ", "  ##  ", " # #  ", "#  #  ", "######", "   #  ", "   #  ", "   #  "],
+  "5": ["######", "#     ", "##### ", "    # ", "    # ", "#    #", "#    #", " #### "],
+  "6": [" #### ", "#    #", "#     ", "##### ", "#    #", "#    #", "#    #", " #### "],
+  "7": ["######", "    # ", "   #  ", "   #  ", "  #   ", "  #   ", " #    ", " #    "],
+  "8": [" #### ", "#    #", "#    #", " #### ", "#    #", "#    #", "#    #", " #### "],
+  "9": [" #### ", "#    #", "#    #", " #### #", "    # ", "#    #", "#    #", " #### "],
+  " ": ["      ", "      ", "      ", "      ", "      ", "      ", "      ", "      "],
+  ".": ["      ", "      ", "      ", "      ", "      ", "      ", "  ##  ", "  ##  "],
+  ",": ["      ", "      ", "      ", "      ", "      ", "  ##  ", "  ##  ", " #    "],
+  ":": ["      ", "  ##  ", "  ##  ", "      ", "  ##  ", "  ##  ", "      ", "      "],
+  ";": ["      ", "  ##  ", "  ##  ", "      ", "  ##  ", "  ##  ", " #    ", " #    "],
+  "'": ["  ##  ", "  ##  ", "  #   ", "      ", "      ", "      ", "      ", "      "],
+  '"': [" # #  ", " # #  ", " # #  ", "      ", "      ", "      ", "      ", "      "],
+  "(": ["    # ", "   #  ", "  #   ", "  #   ", "  #   ", "  #   ", "   #  ", "    # "],
+  ")": [" #    ", "  #   ", "   #  ", "   #  ", "   #  ", "   #  ", "  #   ", " #    "],
+  "/": ["    # ", "    # ", "   #  ", "   #  ", "  #   ", "  #   ", " #    ", " #    "],
+  "-": ["      ", "      ", "      ", "######", "      ", "      ", "      ", "      "],
+  "+": ["      ", "  ##  ", "  ##  ", "######", "  ##  ", "  ##  ", "      ", "      "],
+  "=": ["      ", "      ", "######", "      ", "######", "      ", "      ", "      "],
+  "?": [" #### ", "#    #", "    # ", "   #  ", "  ##  ", "      ", "  ##  ", "  ##  "],
+  "!": ["  ##  ", "  ##  ", "  ##  ", "  ##  ", "  ##  ", "  ##  ", "      ", "  ##  "],
+};
+
+type RGB = [number, number, number];
+
+class Canvas {
+  w: number;
+  h: number;
+  buf: Uint8Array;
+  constructor(w: number, h: number, bg: RGB) {
+    this.w = w;
+    this.h = h;
+    this.buf = new Uint8Array(w * h * 3);
+    this.fillRect(0, 0, w, h, bg);
+  }
+  set(x: number, y: number, c: RGB): void {
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
+    const i = (y * this.w + x) * 3;
+    this.buf[i] = c[0]; this.buf[i + 1] = c[1]; this.buf[i + 2] = c[2];
+  }
+  fillRect(x: number, y: number, w: number, h: number, c: RGB): void {
+    for (let j = y; j < y + h; j++)
+      for (let i = x; i < x + w; i++) this.set(i, j, c);
+  }
+  rect(x: number, y: number, w: number, h: number, c: RGB, t = 2): void {
+    this.fillRect(x, y, w, t, c);
+    this.fillRect(x, y + h - t, w, t, c);
+    this.fillRect(x, y, t, h, c);
+    this.fillRect(x + w - t, y, t, h, c);
+  }
+  line(x0: number, y0: number, x1: number, y1: number, c: RGB, t = 2): void {
+    const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx - dy, x = x0, y = y0;
+    for (let n = 0; n < 4000; n++) {
+      this.fillRect(x - Math.floor(t / 2), y - Math.floor(t / 2), t, t, c);
+      if (x === x1 && y === y1) break;
+      const e2 = 2 * err;
+      if (e2 > -dy) { err -= dy; x += sx; }
+      if (e2 < dx) { err += dx; y += sy; }
+    }
+  }
+  disc(cx: number, cy: number, r: number, c: RGB): void {
+    for (let y = -r; y <= r; y++)
+      for (let x = -r; x <= r; x++)
+        if (x * x + y * y <= r * r) this.set(cx + x, cy + y, c);
+  }
+  // Draw one glyph cell at integer scale s.
+  glyph(ch: string, x: number, y: number, s: number, c: RGB): void {
+    const g = FONT[ch] ?? FONT[" "];
+    for (let r = 0; r < 8; r++)
+      for (let col = 0; col < 6; col++)
+        if (g[r][col] === "#") this.fillRect(x + col * s, y + r * s, s, s, c);
+  }
+  textWidth(t: string, s: number): number {
+    return t.length * 6 * s - s; // no trailing gap after last glyph
+  }
+  text(t: string, x: number, y: number, s: number, c: RGB): void {
+    for (let i = 0; i < t.length; i++) this.glyph(t[i], x + i * 6 * s, y, s, c);
+  }
+  textCenter(t: string, cx: number, y: number, s: number, c: RGB): void {
+    this.text(t, cx - Math.floor(this.textWidth(t, s) / 2), y, s, c);
+  }
+  // Greedy word wrap for a scale-s font into lines no wider than maxW px.
+  wrap(t: string, s: number, maxW: number): string[] {
+    const words = t.split(" ");
+    const lines: string[] = [];
+    let cur = "";
+    for (const w of words) {
+      const cand = cur ? cur + " " + w : w;
+      if (this.textWidth(cand, s) <= maxW || !cur) cur = cand;
+      else { lines.push(cur); cur = w; }
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  }
+}
+
+// ---- Minimal PNG encoder (RGB8, filter 0) ----
+const CRC_TABLE: number[] = (() => {
+  const t: number[] = [];
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(b: Buffer): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < b.length; i++) c = CRC_TABLE[(c ^ b[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function chunk(type: string, data: Buffer): Buffer {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const td = Buffer.concat([Buffer.from(type, "ascii"), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(td), 0);
+  return Buffer.concat([len, td, crc]);
+}
+function encodePNG(c: Canvas): Buffer {
+  const raw = Buffer.alloc((c.w * 3 + 1) * c.h);
+  for (let y = 0; y < c.h; y++) {
+    raw[y * (c.w * 3 + 1)] = 0;
+    raw.set(c.buf.subarray(y * c.w * 3, (y + 1) * c.w * 3), y * (c.w * 3 + 1) + 1);
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(c.w, 0);
+  ihdr.writeUInt32BE(c.h, 4);
+  ihdr[8] = 8; ihdr[9] = 2; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(raw, { level: 9 })),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+// ---- Page content: 28 verified stories, all first reported 28 Nov 2026 ----
+const PAPER: RGB = [248, 244, 233];
+const INK: RGB = [25, 25, 25];
+const RED: RGB = [179, 38, 30];
+const TINT_A: RGB = [239, 231, 211];
+const TINT_B: RGB = [227, 233, 236];
+const NAVY: RGB = [30, 42, 68];
+const NAVY_DARK: RGB = [16, 24, 44];
+const GOLD: RGB = [212, 175, 55];
+const WHITE: RGB = [250, 250, 246];
+
+const LEAD_BRIEF =
+  "Saudi air defences shot down a cruise missile aimed at Riyadh overnight. " +
+  "Houthi rebels claimed strikes on the capital's airport and an Aramco refinery. " +
+  "The Saudi-led coalition hit back at Houthi missile sites.";
+
+const PANELS: { icon: string; lines: string[] }[] = [
+  { icon: "drone", lines: ["DRONE WAR", "1,246 DOWNED", "10 KILLED"] },
+  { icon: "ballot", lines: ["VICTORIA VOTES", "LABOR OUT AFTER", "12 YEARS"] },
+  { icon: "school", lines: ["SCHOOL BLAST", "10 DEAD, 110 HURT", "IN AFGHANISTAN"] },
+  { icon: "jet", lines: ["MYANMAR JETS HIT", "WEDDING AND SCHOOL", "DOZENS KILLED"] },
+];
+
+const INDEX_LEFT = [
+  "TAIWAN VOTES: KMT HOLDS TAIPEI",
+  "GAZA CLINIC STRIKE KILLS 2 MSF STAFF",
+  "NETANYAHU OFFERS EISENKOT FIRST TURN",
+  "ALBANIA PROTEST TURNS VIOLENT",
+  "OPENAI COUNTER-SUES APPLE",
+  "GOOGLE HALTS BELGIAN DATA CENTRE",
+  "MACY'S PARADE BACK FOR 100TH YEAR",
+  "FALKLANDS OIL DRILLING BID REJECTED",
+  "COSTA RICA BARS UN RAPPORTEUR",
+  "DUTERTE MURDER TRIAL TO REOPEN",
+  "UK BENEFITS DEPT HIT BY CYBERATTACK",
+  "LOS ANGELES QUAKE: 5.0 OFF COAST",
+];
+const INDEX_RIGHT = [
+  "HONDURAS BUS CRASH KILLS 9",
+  "IRAN USED STARLINK IN US ATTACKS",
+  "PERU HELICOPTER CRASH KILLS 8",
+  "TWO AMERICAN PLANES CLIP WINGS",
+  "TURKEY 'DESTROYED' OPPOSITION TV",
+  "WRESTLER BRONSON REED DIES AT 38",
+  "BEACH BOYS' MIKE LOVE DIES AT 85",
+  "US AIR FORCE CLOUD PLATFORM HACKED",
+  "EAST COAST CLEANS UP AFTER STORM",
+  "QATAR GRAND PRIX: F1 IN THE DESERT",
+  "CLEMSON BEATS SOUTH CAROLINA 21-17",
+];
+
+function drawDrone(c: Canvas, cx: number, cy: number): void {
+  c.fillRect(cx - 30, cy - 8, 60, 16, INK);
+  c.disc(cx, cy, 6, RED);
+  for (const [ax, ay] of [[-46, -24], [46, -24], [-46, 24], [46, 24]] as const) {
+    c.line(cx, cy, cx + ax, cy + ay, INK, 3);
+    c.disc(cx + ax, cy + ay, 11, INK);
+    c.fillRect(cx + ax - 14, cy + ay - 2, 28, 4, INK);
+  }
+  c.line(cx - 18, cy + 8, cx - 24, cy + 26, INK, 3);
+  c.line(cx + 18, cy + 8, cx + 24, cy + 26, INK, 3);
+}
+function drawBallot(c: Canvas, cx: number, cy: number): void {
+  c.fillRect(cx - 14, cy - 38, 28, 30, WHITE);
+  c.rect(cx - 14, cy - 38, 28, 30, INK, 2);
+  c.fillRect(cx - 38, cy - 6, 76, 58, INK);
+  c.fillRect(cx - 26, cy - 2, 52, 5, RED);
+  c.line(cx - 22, cy + 22, cx - 10, cy + 36, WHITE, 4);
+  c.line(cx - 10, cy + 36, cx + 26, cy + 8, WHITE, 4);
+}
+function drawSchool(c: Canvas, cx: number, cy: number): void {
+  c.line(cx - 44, cy + 8, cx, cy - 36, INK, 4);
+  c.line(cx, cy - 36, cx + 44, cy + 8, INK, 4);
+  c.fillRect(cx - 38, cy + 8, 76, 46, INK);
+  c.fillRect(cx - 30, cy + 18, 14, 14, WHITE);
+  c.fillRect(cx + 16, cy + 18, 14, 14, WHITE);
+  c.fillRect(cx - 8, cy + 28, 16, 26, WHITE);
+  c.line(cx, cy - 36, cx, cy - 56, INK, 3);
+  c.fillRect(cx, cy - 56, 16, 10, RED);
+}
+function drawJet(c: Canvas, cx: number, cy: number): void {
+  c.line(cx - 52, cy + 4, cx + 52, cy - 8, INK, 8);
+  c.line(cx - 6, cy - 2, cx - 26, cy - 30, INK, 6);
+  c.line(cx + 6, cy - 2, cx + 26, cy + 18, INK, 6);
+  c.line(cx + 40, cy - 6, cx + 52, cy - 22, INK, 5);
+  for (let i = 0; i < 4; i++) c.disc(cx - 62 - i * 12, cy + 8 + i * 2, 3, RED);
+}
+
+function drawLeadArt(c: Canvas, x: number, y: number, w: number, h: number): void {
+  c.fillRect(x, y, w, h, NAVY);
+  c.rect(x, y, w, h, INK, 2);
+  const stars: [number, number][] = [
+    [18, 22], [52, 48], [96, 18], [150, 40], [210, 24], [262, 52], [310, 20],
+    [348, 44], [40, 88], [130, 76], [230, 92], [330, 78], [368, 110],
+  ];
+  for (const [sx, sy] of stars) c.disc(x + sx, y + sy, 2, WHITE);
+  c.disc(x + w - 52, y + 46, 17, GOLD);
+  c.disc(x + w - 58, y + 40, 14, NAVY);
+  // Skyline along the bottom.
+  const heights = [58, 92, 70, 118, 84, 64, 104, 76, 132, 60, 88, 72];
+  let bx = x;
+  for (const bh of heights) {
+    const bw = Math.floor(w / heights.length);
+    c.fillRect(bx, y + h - bh, bw - 3, bh, NAVY_DARK);
+    for (let wy = y + h - bh + 10; wy < y + h - 12; wy += 18)
+      for (let wx = bx + 5; wx < bx + bw - 8; wx += 12)
+        if ((wx + wy) % 3 === 0) c.fillRect(wx, wy, 4, 6, GOLD);
+    bx += bw;
+  }
+  // Shield over the city.
+  const shx = x + 118, shy = y + 96;
+  c.line(shx, shy, shx + 92, shy, GOLD, 4);
+  c.line(shx + 92, shy, shx + 92, shy + 58, GOLD, 4);
+  c.line(shx + 92, shy + 58, shx + 46, shy + 104, GOLD, 4);
+  c.line(shx + 46, shy + 104, shx, shy + 58, GOLD, 4);
+  c.line(shx, shy + 58, shx, shy, GOLD, 4);
+  c.fillRect(shx + 6, shy + 6, 80, 92, [58, 74, 110]);
+  c.line(shx + 22, shy + 48, shx + 40, shy + 68, GOLD, 5);
+  c.line(shx + 40, shy + 68, shx + 74, shy + 28, GOLD, 5);
+  // Incoming missile, intercepted: burst above the shield.
+  c.line(x + w - 14, y + 16, x + 252, y + 96, WHITE, 3);
+  c.disc(x + 252, y + 96, 13, GOLD);
+  for (let k = 0; k < 8; k++) {
+    const a = (k * Math.PI) / 4;
+    c.line(
+      x + 252 + Math.round(Math.cos(a) * 14), y + 96 + Math.round(Math.sin(a) * 14),
+      x + 252 + Math.round(Math.cos(a) * 26), y + 96 + Math.round(Math.sin(a) * 26),
+      GOLD, 3,
+    );
+  }
+  c.text("RIYADH, OVERNIGHT", x + 16, y + 16, 2, GOLD);
+}
+
+function drawPage(): Canvas {
+  const c = new Canvas(1024, 1024, PAPER);
+  // Masthead + date banner.
+  c.textCenter("THE DAILY WORLD", 512, 10, 5, INK);
+  c.fillRect(24, 64, 976, 4, RED);
+  c.textCenter("SATURDAY, 28 NOVEMBER 2026", 512, 78, 3, INK);
+  c.fillRect(24, 112, 976, 2, INK);
+  // Lead story.
+  c.text("MIDDLE EAST", 24, 128, 2, RED);
+  c.text("SAUDI ARABIA INTERCEPTS", 24, 156, 3, INK);
+  c.text("HOUTHI MISSILES ON RIYADH", 24, 186, 3, INK);
+  const brief = c.wrap(LEAD_BRIEF.toUpperCase(), 2, 560);
+  brief.forEach((ln, i) => c.text(ln, 24, 228 + i * 22, 2, INK));
+  c.text("REUTERS - 28 NOVEMBER 2026", 24, 228 + brief.length * 22 + 14, 2, RED);
+  drawLeadArt(c, 608, 122, 392, 308);
+  // Four picture-led panels.
+  PANELS.forEach((p, i) => {
+    const px = 24 + i * 248, py = 446;
+    c.fillRect(px, py, 232, 202, i % 2 === 0 ? TINT_A : TINT_B);
+    c.rect(px, py, 232, 202, INK, 2);
+    const cx = px + 116;
+    if (p.icon === "drone") drawDrone(c, cx, py + 58);
+    if (p.icon === "ballot") drawBallot(c, cx, py + 58);
+    if (p.icon === "school") drawSchool(c, cx, py + 58);
+    if (p.icon === "jet") drawJet(c, cx, py + 58);
+    p.lines.forEach((ln, j) => c.textCenter(ln, cx, py + 116 + j * 24, 2, INK));
+  });
+  // Index of the rest of the day.
+  c.text("THE REST OF THE DAY", 24, 668, 2, INK);
+  c.fillRect(24, 694, 976, 2, INK);
+  const drawIndex = (items: string[], x: number): void => {
+    items.forEach((ln, i) => {
+      const y = 706 + i * 23;
+      c.fillRect(x, y + 5, 6, 6, RED);
+      c.text(ln, x + 14, y, 2, INK);
+    });
+  };
+  drawIndex(INDEX_LEFT, 24);
+  drawIndex(INDEX_RIGHT, 530);
+  // Footer.
+  c.fillRect(24, 984, 976, 2, INK);
+  c.textCenter(
+    "ALL STORIES FIRST REPORTED 28 NOVEMBER 2026 - SOURCES: REUTERS, BBC, AP",
+    512, 994, 2, INK,
+  );
+  return c;
+}
+
+function main(): void {
+  const out = process.env.MAKEFUN_OUTPUT_DIR || "/output";
+  mkdirSync(out, { recursive: true });
+  writeFileSync(`${out}/entry.png`, encodePNG(drawPage()));
+}
+main();
